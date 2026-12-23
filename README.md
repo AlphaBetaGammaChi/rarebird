@@ -32,6 +32,7 @@ same feed behind rare bird alerts — plus hotspots and region lists.
 pipeline/                     stdlib-only Python, no dependencies
   ebird.py                    eBird API v2 client
   store.py                    SQLite schema
+  db_sync.sh                  restore/save the db as a release file
   fetch_notables.py           daily: recent notables, one call per country
   fetch_reference.py          weekly: hotspots + region hierarchy
   model.py                    scoring + species picks
@@ -92,7 +93,8 @@ site/                         static frontend (Leaflet, no build)
   they link out rather than scrape.
 
 The daily Action sweeps every country (~200 API calls), accumulates
-history in `pipeline/notables.sqlite` (committed back to the repo),
+history in `notables.sqlite` (kept as a file on the repo's `data` release by
+`pipeline/db_sync.sh`, because it outgrew GitHub's 100 MB git limit),
 rebuilds per-country forecast JSON, and deploys `site/` to GitHub Pages.
 
 ## Setup

@@ -10,6 +10,13 @@ permissions:
   pages: write
   id-token: write
 
+# two overlapping runs would overwrite each other's database
+concurrency:
+  group: daily-forecast
+
+env:
+  PYTHONUNBUFFERED: "1"
+
 jobs:
   update:
     runs-on: ubuntu-latest
@@ -19,6 +26,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      - name: Restore database
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: pipeline/db_sync.sh restore
 
       - name: Preflight — eBird key present?
         id: key
@@ -58,12 +71,12 @@ jobs:
       - name: Learn arrival wind fingerprints (weekly-ish)
         working-directory: pipeline
         if: steps.weekly.outputs.yes == 'true'
-        run: python3 fingerprints.py --db notables.sqlite
+        run: python3 fingerprints.py --db notables.sqlite --max-minutes 150
 
       - name: Compute back-trajectories (weekly-ish)
         working-directory: pipeline
         if: steps.weekly.outputs.yes == 'true'
-        run: python3 tracks.py --db notables.sqlite
+        run: python3 tracks.py --db notables.sqlite --max-minutes 60
 
       - name: eBird barchart frequencies (optional, set FREQUENCY_REGIONS var)
         working-directory: pipeline
@@ -89,11 +102,17 @@ jobs:
           DIGEST_COUNTRIES: ${{ vars.DIGEST_COUNTRIES }}
         run: python3 notify.py --data ../site/data
 
-      - name: Commit updated data + db
+      - name: Save database
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: pipeline/db_sync.sh save
+
+      - name: Commit updated site data
         run: |
           git config user.name "rarebird-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add site/data site/feeds pipeline/notables.sqlite
+          git add site/data site/feeds
           git diff --cached --quiet || git commit -m "forecast update $(date -u +%Y-%m-%d)"
           git push
 

@@ -128,7 +128,11 @@ def main():
     ap.add_argument("--countries", default=None)
     ap.add_argument("--min-arrivals", type=int, default=25)
     ap.add_argument("--max-samples", type=int, default=60)
+    ap.add_argument("--max-minutes", type=float, default=None,
+                    help="stop after this long; the next run continues")
     args = ap.parse_args()
+    deadline = (time.monotonic() + args.max_minutes * 60
+                if args.max_minutes else None)
 
     db = store.connect(args.db)
 
@@ -144,7 +148,15 @@ def main():
 
     regions = db.execute(q, params).fetchall()
     print(f"{len(regions)} country×band regions qualify")
-    for country, band, n in regions:
+    # new regions first, then the longest since last update, so that
+    # time-limited runs work through all of them in turn
+    updated = dict(db.execute("SELECT region_key, updated FROM fingerprints"))
+    regions.sort(key=lambda r: updated.get(f"{r[0]}:{r[1]}") or "")
+    for i, (country, band, n) in enumerate(regions):
+        if deadline and time.monotonic() > deadline:
+            print(f"time limit reached, {len(regions) - i} regions left "
+                  f"for the next run")
+            break
         key = f"{country}:{band}"
         fp = build_fingerprint(db, country, band, args.max_samples)
         if fp is None:
@@ -156,6 +168,7 @@ def main():
             (key, country, band, json.dumps(bins), mean_speed, used,
              dt.datetime.utcnow().isoformat(timespec="seconds") + "Z"),
         )
+        db.commit()
         peak = max(range(BINS), key=lambda i: bins[i])
         dirs = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
                 "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"]
