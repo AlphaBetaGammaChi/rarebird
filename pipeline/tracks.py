@@ -73,7 +73,11 @@ def main():
     ap.add_argument("--countries", default=None)
     ap.add_argument("--per-country", type=int, default=12)
     ap.add_argument("--hours", type=int, default=72)
+    ap.add_argument("--max-minutes", type=float, default=None,
+                    help="stop after this long; the next run continues")
     args = ap.parse_args()
+    deadline = (time.monotonic() + args.max_minutes * 60
+                if args.max_minutes else None)
 
     db = store.connect(args.db)
 
@@ -85,7 +89,11 @@ def main():
         q += f" AND country IN ('{ccs}')"
     countries = [r[0] for r in db.execute(q, (cutoff,))]
 
-    for cc in countries:
+    for i, cc in enumerate(countries):
+        if deadline and time.monotonic() > deadline:
+            print(f"time limit reached, {len(countries) - i} countries left "
+                  f"for the next run")
+            break
         rows = db.execute(
             """SELECT subId, speciesCode, comName, locName, lat, lng, obsDt
                FROM notables

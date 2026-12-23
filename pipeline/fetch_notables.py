@@ -59,6 +59,14 @@ def main():
     args = ap.parse_args()
 
     db = store.connect(args.db)
+
+    # after missed runs, look back far enough to close the gap (eBird: max 30)
+    last = store.get_meta(db, "last_fetch")
+    if last:
+        gap = (dt.date.today() - dt.date.fromisoformat(last[:10])).days + 1
+        if gap > args.days:
+            args.days = min(gap, 30)
+            print(f"last fetch {last[:10]}: looking back {args.days} days")
     if args.countries:
         targets = args.countries.split(",")
         all_codes = {c["code"] for c in ebird.countries()}
